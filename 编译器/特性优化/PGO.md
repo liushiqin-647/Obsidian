@@ -118,7 +118,7 @@ if (obj->type == TYPE_A) {          // 直调，可内联、可预测
 
 ### 更进阶的变体
 
-- **CSPGO（上下文敏感 PGO）**：同一函数在不同调用点的 profile 分开记录，优化更精确（GCC 支持）
+- **CSPGO（上下文敏感 PGO）**：在内联之后再插一轮桩，让每个调用点有独立计数，见下方专门一节
 - **BOLT / Propeller**：编译完成后再对二进制做布局级 PGO 优化，不动源码
 
 ## 实操：完整流程（GCC / Clang）
@@ -148,6 +148,76 @@ clang -O2 -flto=thin -fprofile-instr-use=app.profdata -fuse-ld=lld -o app app.c
 - 插桩版（第二版）只用于采集，**上线的永远是第三版**
 - 源码改动后 profile 失效，编译器会报 mismatch 警告，需重新采集
 
+## CSPGO：内联后再插一轮桩
+
+### 普通 PGO 漏了什么
+
+普通 PGO 的 profile 是**上下文不敏感**的：一个函数被内联到多个调用点后，各处的执行计数被合并成一份平均值。
+
+```c
+static int check(int x) {          // 会被内联到很多地方
+    if (x > 0) return x * 2;
+    return 0;
+}
+```
+
+`check` 在热循环里几乎总走 `x > 0`，在错误处理路径里几乎总走另一支。普通 PGO 只看到"整体的分支概率"，于是两个内联副本共用同一套概率，布局和寄存器分配都按平均值做，哪边都不理想。
+
+### 做法
+
+在普通 PGO 之后再插一轮桩，**这一轮插在内联之后**——每个内联副本有自己的计数器，profile 就带上了调用上下文。
+
+两轮 profile 分工不同：
+
+| profile | 采集时机 | 主要用来决策 |
+|---|---|---|
+| 第一轮（IR PGO） | 内联前 | 内联、间接调用提升、跨函数简化 |
+| 第二轮（CS profile） | 内联后 | 基本块布局、热冷分离、寄存器分配 |
+
+所以最终构建要**同时读两份 profile**：先按第一轮做内联，再按第二轮做机器层优化。
+
+### Clang 流程
+
+```bash
+# ① 普通 PGO：插桩、训练、合并
+clang -O2 -fprofile-generate -o app.gen app.c
+./app.gen
+llvm-profdata merge -o pass1.profdata default_*.profraw
+
+# ② 带第一轮 profile 编译，同时开启内联后的插桩
+clang -O2 -fprofile-use=pass1.profdata -fcs-profile-generate=cs -o app.csgen app.c
+./app.csgen                                # 生成 cs/*.profraw
+
+# ③ 两轮 profile 合并
+llvm-profdata merge -o final.profdata pass1.profdata cs/*.profraw
+
+# ④ 用合并后的 profile 出最终版
+clang -O2 -fprofile-use=final.profdata -o app app.c
+```
+
+关键两点：
+
+- 第 ③ 步**不能只合并 `cs/*.profraw`**，必须把第一轮的 `pass1.profdata` 一起合进去，否则内联决策没数据可用
+- 第 ② 步的内联决策必须和第 ④ 步一致。中间改了源码或换了优化选项（尤其 LTO 开关），profile 就对不上，得从头再采
+
+### 代价与收益
+
+- 多一轮编译 + 一次训练，构建时间明显变长
+- 每轮训练都要贴近真实负载，否则第二轮同样会过拟合
+- 收益看程序：分支多、调用点集中的大程序收益明显；小工具往往抵不过多出来的构建成本
+
+### GCC 的情况
+
+`-fcs-profile-generate` 是 **Clang 的选项**，主线 GCC 没有对应的 CSPGO 流程。openEuler 的 GCC 和毕昇编译器以 CFGO 的名义提供了这套能力：
+
+```bash
+gcc -fcfgo-profile-use=dir1 -fcfgo-csprofile-generate=dir2 app.c -o app.csgen
+./app.csgen
+gcc -fcfgo-profile-use=dir1 -fcfgo-csprofile-use=dir2 app.c -o app
+```
+
+两个路径不能相同，且 `-fcfgo-csprofile-*` 必须和 `-fcfgo-profile-use` 一起用。
+
 ## 使用前提与坑
 
 > [!warning] 注意
@@ -165,3 +235,5 @@ clang -O2 -flto=thin -fprofile-instr-use=app.profdata -fuse-ld=lld -o app app.c
 ## 一句话总结
 
 PGO 让编译器从"猜"变成"看数据"，收益集中在**代码布局、内联、去虚拟化**这几类决策上，典型能带来 5%~30% 的性能提升（视程序而定）。
+
+CSPGO 在此基础上再进一步：内联后再采一轮，让每个调用点有独立的分支概率，主要补的是布局和寄存器分配那部分收益，代价是多一轮构建。

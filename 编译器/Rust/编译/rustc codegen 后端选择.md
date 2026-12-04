@@ -32,11 +32,11 @@ rustc 有自己的一套 IR 层次：
 
 ## 各 codegen 后端
 
-| 后端 | 说明 |
-|---|---|
-| **`rustc_codegen_llvm`** | 最常用。把 MIR 翻译成 LLVM IR，再交给 LLVM 后端生成机器码 |
+| 后端                            | 说明                                                  |
+| ----------------------------- | --------------------------------------------------- |
+| **`rustc_codegen_llvm`**      | 最常用。把 MIR 翻译成 LLVM IR，再交给 LLVM 后端生成机器码              |
 | **`rustc_codegen_cranelift`** | 直接从 MIR 翻译成机器码，**完全不经过 LLVM IR**——证明前端确实不知道 LLVM 存在 |
-| **`rustc_codegen_gcc`** | 把 MIR 翻译成 GCC 能处理的形式，交给 GCC 后端 |
+| **`rustc_codegen_gcc`**       | 把 MIR 翻译成 GCC 能处理的形式，交给 GCC 后端                      |
 
 ## 与 libLLVM.so 的关系
 
