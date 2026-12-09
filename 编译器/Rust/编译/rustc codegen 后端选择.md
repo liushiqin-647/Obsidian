@@ -1,55 +1,60 @@
-rustc 使用 LLVM 后端生成机器码，但这**不是前端决定的**——是 rustc 的 driver 在编译开始前就选定的。rustc 支持多个 codegen 后端，前端本身对此一无所知。
-
-## 流程
-
-```text
-rustc 启动（driver）→ 选定 codegen 后端 → 前端解析 → 生成 MIR → 交给已选定的后端 → 机器码
-```
-
-选定发生在前端解析源码**之前**。等前端开始干活时，"用哪个车间"早就定好了。
+官方 rustc 用 LLVM 生成机器码，但**选哪个后端不是前端决定的**：driver 在读源码之前就把后端定好了，前端只负责产出 MIR，然后交给 `CodegenBackend` trait。LLVM 是不是存在，前端一概不知道。
 
 ## 前端止步于 MIR
 
-rustc 有自己的一套 IR 层次：
-
-```text
-源码 → AST → HIR → MIR → (交给 codegen 后端) → 机器码
+```mermaid
+graph LR
+  D[driver 启动] -->|先选定后端实现| F["前端：AST → HIR → MIR"]
+  F -->|CodegenBackend trait| B[后端]
+  B --> M[机器码]
 ```
 
-- **HIR（High-level IR）**：名字解析、类型检查等语言层面的工作，仍带大量 Rust 概念
-- **MIR（Mid-level IR）**：rustc 定义的核心中间表示，形式接近控制流图（CFG）。借用检查、生命周期检查都在这一步完成。MIR **完全与 LLVM、GCC 无关**
+| 阶段 | 产出 | 依赖 LLVM 吗 |
+|---|---|---|
+| 词法、语法、宏展开 | AST | 否 |
+| 名称解析、类型检查 | HIR，再做一遍带类型的 THIR | 否 |
+| 借用检查、生命周期检查、MIR 优化 | MIR | 否 |
+| codegen | 机器码（LLVM 后端先生成 LLVM IR） | 看后端 |
 
-前端和中端全程只跟 MIR 打交道。前端生成完 MIR 后，通过 `CodegenBackend` trait 把 MIR 传给已选定的后端实现——它不知道、也不需要知道后端是谁。
+MIR 是 rustc 自己的中间表示，形状接近控制流图（CFG），借用检查和生命周期检查都在这一层做完。前端交付的就是它，之后调用哪个后端实现完全是配置问题。
 
-## 如何选择
+## 有哪些后端
 
-| 方式 | 说明 |
-|---|---|
-| **默认** | 官方 rustc 默认使用 `rustc_codegen_llvm` |
-| **命令行（nightly）** | `-Z codegen-backend=cranelift` 或 `gcc` |
-| **Cargo** | `cargo +nightly rustc -- -Zcodegen-backend=cranelift` |
-| **编译时** | rustc 二进制里内置了哪些后端实现，没编进去的就选不了 |
+| 后端 | `-Z codegen-backend=` | 经过 LLVM IR | 说明 |
+|---|---|---|---|
+| `rustc_codegen_llvm` | `llvm`（默认） | 是 | 官方唯一随 stable 分发的 |
+| `rustc_codegen_cranelift` | `cranelift` | 否 | MIR 直接出机器码，编译快、代码慢 |
+| `rustc_codegen_gcc` | `gcc` | 否 | 借 GCC 后端，支持更多目标 |
 
-## 各 codegen 后端
+cranelift 最能说明问题：它完全绕开 LLVM，前端照样工作。
 
-| 后端                            | 说明                                                  |
-| ----------------------------- | --------------------------------------------------- |
-| **`rustc_codegen_llvm`**      | 最常用。把 MIR 翻译成 LLVM IR，再交给 LLVM 后端生成机器码              |
-| **`rustc_codegen_cranelift`** | 直接从 MIR 翻译成机器码，**完全不经过 LLVM IR**——证明前端确实不知道 LLVM 存在 |
-| **`rustc_codegen_gcc`**       | 把 MIR 翻译成 GCC 能处理的形式，交给 GCC 后端                      |
+## 怎么选
+
+| 方式 | 写法 | 前提 |
+|---|---|---|
+| 默认 | 什么都不写 | 官方 rustc |
+| 命令行 | `rustc -Z codegen-backend=cranelift` | nightly |
+| Cargo | `cargo +nightly rustc -- -Zcodegen-backend=cranelift` | nightly |
+| 指定 dylib | `-Z codegen-backend=/path/to/librustc_codegen_gcc.so` | 自己编好的后端 |
+
+还有一层限制：后端实现得先编进 rustc 二进制（或作为 dylib 提供），否则选不了。官方发行版里只有 LLVM 后端。
 
 ## 与 libLLVM.so 的关系
 
-选择后端和加载 `libLLVM.so` 是两码事：
+| | 选后端 | 加载 LLVM |
+|---|---|---|
+| 谁决定 | driver 读配置 | 只有 `rustc_codegen_llvm` 会去加载 |
+| 依赖什么 | 编译时有没有编进这个后端 | rustc 是动态链接还是静态链接 LLVM |
+| 发生时机 | 前端跑之前 | codegen 开始时 |
 
-- **选择是逻辑决定**：driver 根据配置选定后端实现，这本身不依赖 `libLLVM.so` 是否存在
-- **加载是实现细节**：只有选中 `rustc_codegen_llvm` 时才会用到 LLVM。可能动态加载 `libLLVM.so`（常见于 Linux 官方 rustc），也可能在构建 rustc 时静态链接进去——后者完全不需要外部 `libLLVM.so`
-- **其他后端不用 LLVM**：Cranelift、GCC 后端完全不会加载 `libLLVM.so`
+官方 Linux 版 rustc 动态链接 `libLLVM.so`，构建时也可以把 LLVM 静态编进去，那样就完全不需要外部 `.so`。Cranelift 和 GCC 后端从头到尾不碰 LLVM。
 
-可用 `ldd $(which rustc)` 验证：动态链接的 rustc 能看到 `libLLVM.so`，静态链接的看不到。
+验证方式：
 
-## 核心要点
+```bash
+ldd $(which rustc) | grep LLVM     # 有输出 = 动态链接
+```
 
-**driver 先选中 `rustc_codegen_llvm`，这个实现才去调用/加载 LLVM。** 不是检测到 `libLLVM.so` 才选 LLVM——"选哪个后端"由配置决定，"怎么调用 LLVM"由 `rustc_codegen_llvm` 自己决定。
+**结论：driver 先定"用 `rustc_codegen_llvm`"，这个实现才去调用 LLVM。** 不是发现有 `libLLVM.so` 才选 LLVM。
 
-相关：[[中间表示（IR）]]、[[前端 vs 后端]]
+相关：[[中间表示]]、[[前端 vs 后端]]、[[clang 与 rustc 编译开关对照]]

@@ -1,10 +1,17 @@
-rustc 是 Rust 写的，想编它得先有一个 rustc。于是构建分成几轮，每轮产出"编译器 + 标准库"一整套，这套东西就叫一个 stage。构建系统在 `src/bootstrap`，入口是 `./x`（Windows 上是 `x.ps1`）。
+rustc 是 Rust 写的，编它得先有一个 rustc。于是构建分几轮，每轮产出一整套"编译器 + 标准库"，这一整套就叫一个 stage。构建系统在 `src/bootstrap`，入口是 `./x`（Windows 上是 `x.ps1`）。
 
 ## 为什么不能一步到位
 
-最初的 rustc 用 OCaml 写，早已废弃；现在唯一的办法是拿"稍旧一点的 rustc"编"新一点的 rustc"。所以每次构建先下载当前 beta 作为起点，再一轮轮往上叠。
+最初的 rustc 用 OCaml 写，早已废弃。现在唯一的办法是拿"稍旧一点的 rustc"编"新一点的 rustc"：先下载当轮 beta 当起点，再一轮轮往上叠。
 
 ## 四个 stage
+
+```mermaid
+graph LR
+  S0["stage0<br/>下载的 beta"] -->|编 rustc 源码| S1["stage1<br/>日常开发"]
+  S1 -->|编 rustc 源码| S2["stage2<br/>发布"]
+  S2 -->|重编 std 比对| S3["stage3<br/>可选"]
+```
 
 | stage | 编译器从哪来 | 标准库从哪来 | 用途 |
 |---|---|---|---|
@@ -13,31 +20,20 @@ rustc 是 Rust 写的，想编它得先有一个 rustc。于是构建分成几�
 | 2 | 用 stage1 编 rustc 源码 | 用 stage2 编 std 源码 | 发布 |
 | 3 | 同 stage2 | 用 stage2 重编 std，与上一次比对 | 可选，验证可复现 |
 
-规律是：**stage N 的编译器由 stage N-1 编出，stage N 的 std 由 stage N 编出。**
+规律：**stage N 的编译器由 stage N-1 编出，stage N 的 std 由 stage N 编出。**
 
-```text
-下载：stage0 compiler + stage0 std
-     │ ① 编 rustc 源码
-     ▼
-stage1 compiler
-     │ ② 编 std 源码 ──▶ stage1 std
-     │ ③ 用自己 + stage1 std 再编一遍 rustc
-     ▼
-stage2 compiler
-```
-
-stage0 的 std 现在直接下载 beta 的预编译版；更早的流程是拿 stage0 从树里编一份，那时 std 需要靠 `cfg(bootstrap)` 同时兼容两个编译器版本。
+stage0 的 std 现在直接下 beta 的预编译版。早期流程是拿 stage0 从源码树里编一份，那时 std 得靠 `cfg(bootstrap)` 同时兼容两个编译器版本。
 
 ## 为什么 stage1 不能发布
 
-stage1 的二进制是 stage0 编出来的，问题有两层：
+| 问题 | 说明 |
+|---|---|
+| ABI 可能不匹配 | stage0 生成的代码和新编译器生成的不一致，动态库、`rustc_private` 工具、测试都容易出问题 |
+| 可能继承旧 bug | 新代码交给旧编译器编，旧编译器的 codegen 缺陷会一起带进来 |
 
-- **ABI 可能不匹配**：stage0 生成的代码和新编译器生成的不一致，动态库、`rustc_private` 工具、测试都容易出问题
-- **可能继承旧编译器的 bug**：新代码交给旧编译器编，旧编译器的 codegen 缺陷会带进来
+stage2 才是"新编译器编新编译器"，自举闭环。stage3 是最后一道校验：stage2 重编出的 std 和上一轮逐字节相同，说明输出稳定。
 
-stage2 才是"新编译器编新编译器"，自举闭环。stage3 是可选的最后一道校验：如果 stage2 重编出的 std 和上一轮逐字节相同，说明编译器输出稳定。
-
-`proc-macro` 是例外——它通过 C FFI 桥 `proc_macro::bridge` 传递，所以 stage1 上也能正常用。
+`proc-macro` 是例外，它走 C FFI 桥 `proc_macro::bridge`，stage1 上也能正常用。
 
 ## 目录
 
@@ -53,7 +49,7 @@ build/<host>/
 └── stage2-rustc/
 ```
 
-`stageN/` 是拼好的成品（编译器 + 库），`stageN-std/`、`stageN-rustc/` 是编到一半的零件，最后硬链接进成品目录。
+`stageN/` 是拼好的成品，`stageN-std/`、`stageN-rustc/` 是编到一半的零件，最后硬链接进成品目录。
 
 ## 命令
 
@@ -63,16 +59,23 @@ build/<host>/
 ./x dist --stage 2               # 发布构建
 ```
 
-`--stage N` 的意思是"用 stage N 的编译器来编"，所以 `./x build --stage 0 rustc` 产出的其实是 stage1 rustc——差一位，第一次用容易懵。
+`--stage N` 的意思是"用 stage N 的编译器来编"，所以 `./x build --stage 0 rustc` 产出的是 stage1 rustc——差一位，第一次用容易懵。
 
-默认值不用记太死：`check`、`clippy`、`doc`、`build`、`test` 默认 stage1，`dist`、`install`、`bench` 默认 stage2。配置写在 `bootstrap.toml`（旧名 `config.toml`）。
+| 子命令 | 默认 stage |
+|---|---|
+| `check`、`clippy`、`doc`、`build`、`test` | 1 |
+| `dist`、`install`、`bench` | 2 |
+
+配置写在 `bootstrap.toml`（旧名 `config.toml`）。
 
 ## 容易混
 
-- **stage0 是 beta，不是 stable**：编译器源码会用当轮 beta 才有的特性，版本号和校验和钉在 bootstrap 的配置里
-- **rustup 装的就是别人编好的 stage2**，本地根本没有 `stageN/` 这些目录
-- **`cargo build` 自己的项目只有一次 rustc 调用**，不存在 stage；看到 stage 字样，说明在编 rustc 本身
-- **stage 既是轮次也是目录名**，日志里的 `stage1 compiler artifacts` 指那套编译器，不是你的 crate
-- **`cfg(bootstrap)`**：源码里的开关，用来标记"这段正在被旧编译器编"，改标准库时常见
+| 说法 | 实际 |
+|---|---|
+| stage0 是 stable | 是 beta，因为编译器源码会用当轮 beta 才有的特性 |
+| rustup 装的也是分 stage 编的 | 装的是别人编好的 stage2，本地没有 `stageN/` 目录 |
+| `cargo build` 也会走 stage | 自己的项目只有一次 rustc 调用，看到 stage 说明在编 rustc 本身 |
+| `stage1 compiler artifacts` 指我的 crate | 指那套编译器，stage 既是轮次也是目录名 |
+| `cfg(bootstrap)` 是配置项 | 源码里的开关，标记"这段正在被旧编译器编" |
 
-相关：[[编译期 vs 运行时]]、[[cargo 与 rustc 的编译流程]]、[[package 和 crate]]
+相关：[[package 和 crate]]、[[cargo 与 rustc 的编译流程]]、[[编译期 vs 运行时]]

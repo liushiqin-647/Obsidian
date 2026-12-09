@@ -5,7 +5,7 @@
 
 | 术语 | 含义 |
 |---|---|
-| **IR（中间表示）** | 编译器内部的代码形式（LLVM bitcode / GCC GIMPLE），LTO 交换的就是它，见 [[中间表示（IR）]] |
+| **IR（中间表示）** | 编译器内部的代码形式（LLVM bitcode / GCC GIMPLE），LTO 交换的就是它，见 [[中间表示]] |
 | **链接期（link time）** | 所有源文件编译完之后、生成最终可执行文件之前的那一步 |
 | **摘要（summary / index）** | ThinLTO 中每个模块只导出函数签名、调用关系等信息，不搬运完整 IR |
 | **bitcode** | LLVM IR 的二进制存盘格式；`.o` 里带它才能参与 LTO |
@@ -21,6 +21,26 @@
 LTO:   a.c ──编译(只出IR)──> a.o ─┐
        b.c ──编译(只出IR)──> b.o ─┤──链接+全局优化──> 可执行文件
 ```
+
+## LTO 有自己的 pipeline
+
+`-O2` 选出的那条 pipeline 一次只看得到一个模块，跨模块内联、全程序死代码消除都无从谈起。LTO 的解法不是“再开一个优化开关”，而是**在链接期再跑一条 pipeline**：骨架沿用同一个 `-O` 级别，另外加上只有全局视野才能做的 pass。
+
+| 只在 LTO pipeline 里出现的能力 | 作用 |
+|---|---|
+| 函数导入 / 跨模块内联 | ThinLTO 按摘要把别的模块的函数搬过来再内联 |
+| `WholeProgramDevirt` | 全程序虚表分析，见 [[WPD]] |
+| 全局死代码消除、类型合并、布局 | 依赖整体可达性 |
+
+所以 `-O2 -flto=thin` 是两条 pipeline 串联：编译期一条（跑完 O2，产物是 bitcode），链接期一条（在 bitcode 上重跑，再做全局决策）。这也解释了为什么开了 LTO 仍然要写 `-O` 级别——它决定链接期那条 pipeline 怎么组装。概念见 [[Pipeline 与 Pass]]。
+
+要 dump 第二条，参数得交给链接器（以 lld 为例）：
+
+```bash
+clang -O2 -flto=thin -fuse-ld=lld -Wl,-mllvm,-print-after-all -o app a.c b.c 2> lto.log
+```
+
+ThinLTO 后端默认按核数并行，多个模块的输出会交错；加 `-Wl,--thinlto-jobs=1`（单线程）或 `-Wl,-mllvm,-filter-print-funcs=foo` 才读得出来。
 
 ## 常见优化收益
 
@@ -131,7 +151,7 @@ RUSTFLAGS="-C linker-plugin-lto -C linker=clang -C link-arg=-fuse-ld=lld" cargo 
 - 总入口：[[编译选项速查]]
 - 经典组合：[[PGO]]；依赖全程序视野的去虚拟化：[[WPD]]
 - 调用图分析能反哺：[[ICP]]
-- 链接器：[[--fuse-ld=xxx]]；编译器结构：[[前端 vs 后端]]、[[中间表示（IR）]]
+- 链接器：[[链接器选择]]；编译器结构：[[前端 vs 后端]]、[[中间表示]]
 - Rust 侧后端选择：[[rustc codegen 后端选择]]
 
 ## 一句话总结

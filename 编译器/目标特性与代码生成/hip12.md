@@ -112,7 +112,7 @@ llvm-objdump -d a.out | grep -E 'ldaddal|swpal|whilelo|ld1b|st1b'
 
 - 总入口：[[编译选项速查]]
 - 建立在 hip12 之上：[[SVE Memcall]]、[[Outline Atomics]]
-- 编译器结构背景：[[前端 vs 后端]]、[[中间表示（IR）]]、[[编译目标]]、[[调度模型]]
+- 编译器结构背景：[[前端 vs 后端]]、[[中间表示]]、[[编译目标三元组]]、[[指令调度模型]]
 
 ## 一句话总结
 

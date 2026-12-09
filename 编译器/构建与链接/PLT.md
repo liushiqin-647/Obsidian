@@ -87,6 +87,8 @@ openEuler 官方描述一致：传统动态库调用需经过 PLT（过程链接
 
 所以两者是互补的："内部符号不出去，外部符号少跳一次"。
 
+hidden 还是 C++ 去虚拟化的第一步——和 `-fwhole-program-vtables`、`-fstrict-vtable-pointers` 合起来才能把虚调用变成直调，完整分工见 [[WPD]]。
+
 ## 实操与验证
 
 ```bash
