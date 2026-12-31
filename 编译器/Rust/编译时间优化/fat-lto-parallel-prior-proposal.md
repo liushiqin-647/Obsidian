@@ -6,6 +6,8 @@
   https://github.com/rust-lang/compiler-team/issues/1023
 - Rust PR：#159767 `Add -Zfat-lto-partitions to split fat LTO for parallel codegen`
   https://github.com/rust-lang/rust/pull/159767
+- Rust PR：#159768 `Add -Zfat-lto-crates: scoped fat LTO inside a ThinLTO link`
+  https://github.com/rust-lang/rust/pull/159768
 - MCP 关联 Zulip 讨论：
   https://rust-lang.zulipchat.com/#narrow/stream/233931-xxx/topic/Parallel.20and.20scoped.20fat.20LTO.20compiler-team.231023/with/612325197
 - 作者个人 fork 实现提交：
@@ -17,8 +19,11 @@
 - 最早提出人：`OursCodeur`
 - 提案 MCP：`rust-lang/compiler-team#1023`，标题 `Parallel and scoped fat LTO`
   - 创建时间：`2026-07-23T10:42:52Z`
-- 实现 PR：`rust-lang/rust#159767`，标题 `Add -Zfat-lto-partitions to split fat LTO for parallel codegen`
-  - 创建时间：`2026-07-23T10:48:32Z`
+- 实现 PR：
+  - `rust-lang/rust#159767` `Add -Zfat-lto-partitions to split fat LTO for parallel codegen`
+    - 创建时间：`2026-07-23T10:48:32Z`
+  - `rust-lang/rust#159768` `Add -Zfat-lto-crates: scoped fat LTO inside a ThinLTO link`
+    - 创建时间：`2026-07-23T10:52:50Z`
 - 主题：在 fat LTO 完成完整合并和 IR 优化后，把优化后的 module 拆分为多个 partition，并行执行 codegen；同时提出 scoped fat LTO 实验方案。
 
 ## 原因：要解决什么问题
@@ -115,6 +120,24 @@ MCP 中作者列出的验证包括：
 
 即按作者陈述：LLM 只用于测试集完整性分析和额外 edge case 建议，没有用于代码生成。
 
+## Zulip 讨论中的反馈要点
+
+在 MCP 关联的 Zulip topic（`t-compiler/major changes`，消息 ID `612325197` 起）中，维护者的反馈并不是只针对 `-Zfat-lto-partitions=N`，而是覆盖整个提案：
+
+- `RalfJ`：质疑验证声明与 tidy 失败；指出文本/实现有 LLM 生成特征，认为 MCP 应由人类完整撰写，LLM 辅助但未经本人验证的内容应标明；对验证声明感到不放心。
+- `Nikita Popov`：认为实现自己重造 module splitting，而不是使用 LLVM 的 `SplitModule` / LTO `splitCodeGen`；同时指出 split 只发生在 codegen，不是 optimization。
+- `bjorn3`：
+  - 认为 MCP 包含两个互不相关的提案：codegen 前 split 和 ThinLTO 内做 fat LTO；
+  - 质疑 split 是否真的有明显编译时间收益（主要慢在 optimization）；
+  - 质疑 `-Zfat-lto-crates` 的使用场景：如果能用 ThinLTO，为什么还要局部 fat LTO；fat LTO 不天然更快；
+  - 建议如果 fat LTO 太慢，应该让 ThinLTO 更适合需求，而不是让 fat LTO 基础设施更复杂。
+- 作者 `Thomas Portal`（GitHub: `OursCodeur`）回应：
+  - 承认用 GPT 辅助检查了验证清单，但文字/代码由本人负责；
+  - 接受把 MCP 拆成两个方向的建议；
+  - 表示愿意从 LLVM 的实现重新开始；
+  - 接受暂时搁置 `-Zfat-lto-crates`，等有明确 runtime/size 收益再提；
+  - 最后表示将关闭 MCP 和 drafts。
+
 ## 状态
 
 - MCP `#1023`：
@@ -126,6 +149,12 @@ MCP 中作者列出的验证包括：
   - 关闭：`2026-07-23T12:24:25Z`
   - `state: closed`，`merged: false`
   - 唯一评论是 `rust-log-analyzer` 报告 tidy / clang-format 失败。
+- PR `#159768`：
+  - 创建：`2026-07-23T10:52:50Z`
+  - 关闭：`2026-07-23T12:24:10Z`
+  - `state: closed`，`merged: false`
+  - 依赖 PR `#159767`，实现 scoped-core 部分；
+  - 唯一评论同样是 `rust-log-analyzer` 报告 tidy / clang-format 失败。
 - 关闭原因：作者 `OursCodeur` 在 MCP 中说明：
 
 > Closing, following quick and clear feedback on the Zulip stream, thanks everyone! I'll pursue the underlying thinLTO avenue further instead, as suggested.
