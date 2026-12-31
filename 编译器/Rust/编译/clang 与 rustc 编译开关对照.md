@@ -38,7 +38,7 @@ rustc -C opt-level=2 -C target-cpu=hip12 -C llvm-args=-inline-threshold=1050 mai
 | 关闭 PLT | `-fno-plt` | `-Z plt=no`（nightly；x86_64 全 RELRO 时默认已关） |
 | 符号可见性 | `-fvisibility=hidden` | 默认就隐藏，导出靠 `#[no_mangle] pub extern "C"` |
 
-`-C lto`、`-C opt-level` 这类也可以写进 `Cargo.toml` 的 profile，效果一样，见 [[LTO]] 和 [[编译选项速查]]。
+`-C lto`、`-C opt-level` 这类也可以写进 `Cargo.toml` 的 profile，效果一样，见 [[编译器/优化/LTO]] 和 [[编译选项速查]]。
 
 ## 虚表优化
 
@@ -86,4 +86,4 @@ cargo build -v                     # 看 rustc 实际收到的参数
 readelf -S target/release/deps/xxx.o | grep llvm.lto   # 确认 bitcode 参与 LTO
 ```
 
-相关：[[rustc codegen 后端选择]]、[[编译选项速查]]、[[LTO]]、[[前端 vs 后端]]
+相关：[[rustc codegen 后端选择]]、[[编译选项速查]]、[[编译器/优化/LTO]]、[[前端 vs 后端]]

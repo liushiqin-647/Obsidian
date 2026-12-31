@@ -32,7 +32,7 @@ LTO:   a.c ──编译(只出IR)──> a.o ─┐
 | `WholeProgramDevirt` | 全程序虚表分析，见 [[WPD]] |
 | 全局死代码消除、类型合并、布局 | 依赖整体可达性 |
 
-所以 `-O2 -flto=thin` 是两条 pipeline 串联：编译期一条（跑完 O2，产物是 bitcode），链接期一条（在 bitcode 上重跑，再做全局决策）。这也解释了为什么开了 LTO 仍然要写 `-O` 级别——它决定链接期那条 pipeline 怎么组装。概念见 [[Pipeline 与 Pass]]。
+所以 `-O2 -flto=thin` 是两条 pipeline 串联：编译期一条（跑完 O2，产物是 bitcode），链接期一条（在 bitcode 上重跑，再做全局决策）。这也解释了为什么开了 LTO 仍然要写 `-O` 级别——它决定链接期那条 pipeline 怎么组装。概念见 [[Pass pipeline]]。
 
 要 dump 第二条，参数得交给链接器（以 lld 为例）：
 

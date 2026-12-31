@@ -229,7 +229,7 @@ gcc -fcfgo-profile-use=dir1 -fcfgo-csprofile-use=dir2 app.c -o app
 
 - 总入口：[[编译选项速查]]
 - 消费 profile 的下一环：[[ICP]]
-- 经典组合：[[LTO]]；预算分配：[[Inline Threshold]]
+- 经典组合：[[编译器/优化/LTO]]；预算分配：[[Inline Threshold]]
 - 采样工具：[[perf report]]、[[perf 采样原理]]；编译器结构：[[前端 vs 后端]]
 
 ## 一句话总结

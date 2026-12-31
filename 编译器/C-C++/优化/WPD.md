@@ -1,5 +1,5 @@
 > [!info] 核心一句话
-> 这三个开关是一套组合拳：`-fvisibility=hidden` 让**符号封闭**、`-fwhole-program-vtables` 让**虚表封闭**、`-fstrict-vtable-pointers` 让**类型稳定**，共同把"运行时才知道目标的虚调用"变成"编译期就能证明的直调"。**LTO 要求不同**：`-fwhole-program-vtables` 硬性要求 [[LTO]]（不开直接报错），`-fstrict-vtable-pointers` 不需要 LTO，单文件编译就生效。
+> 这三个开关是一套组合拳：`-fvisibility=hidden` 让**符号封闭**、`-fwhole-program-vtables` 让**虚表封闭**、`-fstrict-vtable-pointers` 让**类型稳定**，共同把"运行时才知道目标的虚调用"变成"编译期就能证明的直调"。**LTO 要求不同**：`-fwhole-program-vtables` 硬性要求 [[编译器/优化/LTO]]（不开直接报错），`-fstrict-vtable-pointers` 不需要 LTO，单文件编译就生效。
 
 ## 关键术语
 
@@ -102,7 +102,7 @@ double twice(const Shape* s) {
 
 **前提：硬性要求 LTO**
 
-- **不开 LTO 直接报错**，不是"加了没效果"。dep_21 源码依据：Clang.cpp L7859-7863。必须用 `-flto=thin` 或 `-flto=full`（见 [[LTO]]）。
+- **不开 LTO 直接报错**，不是"加了没效果"。dep_21 源码依据：Clang.cpp L7859-7863。必须用 `-flto=thin` 或 `-flto=full`（见 [[编译器/优化/LTO]]）。
 - 需要 `-fvisibility=hidden` 或等效的封闭性保证
 - 不能有动态插件/共享库在运行时覆盖这些虚表；Clang 支持用 blacklist 文件排除有风险的 vtable
 - 这是 **Clang 特性**；GCC 没有同名选项（GCC 用 `-fwhole-program` / `-fdevirtualize-at-ltrans` 等近似手段）
@@ -174,7 +174,7 @@ clang++ -O2 -fstrict-vtable-pointers -c a.cpp
 ## 相关笔记
 
 - 总入口：[[编译选项速查]]
-- 硬性前提（仅 `-fwhole-program-vtables`）：[[LTO]]（全程序视野）
+- 硬性前提（仅 `-fwhole-program-vtables`）：[[编译器/优化/LTO]]（全程序视野）
 - 动态调用侧互补：[[PLT]]
 - 静态证明不了的间接调用交给：[[ICP]]；变成直调后的内联：[[Inline Threshold]]
 

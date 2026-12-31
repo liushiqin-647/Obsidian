@@ -1,7 +1,7 @@
 # 观测 Pass 后的 IR
 
 > [!info] 这篇的定位
-> 命令手册：怎么把 pipeline 打印出来、怎么定位“谁改了 IR”。pipeline 本身是什么、三条 pipeline 怎么分、`-O` 三档差在哪，见 [[Pipeline 与 Pass]]。
+> 命令手册：怎么把 pipeline 打印出来、怎么定位“谁改了 IR”。pipeline 本身是什么、三条 pipeline 怎么分、`-O` 三档差在哪，见 [[Pass pipeline]]。
 >
 > `-mllvm -print-after-all` 让 LLVM 在每个 pass 执行后把 IR 打到 **stderr**。它不写进 `-o` 产物；终端里能直接看到，但要保存/检索就得把 stderr 重定向到文件。
 
@@ -28,7 +28,7 @@ clang -O2 -mllvm -print-after-all hello.c -o hello 2>&1 | tee passes.log
 | 命令 | 打印了什么 |
 |---|---|
 | `clang -O2 -c hello.c` | 中端 pipeline，也就是本篇讲的那条 |
-| `clang -O2 -flto=thin ... -o app` | 编译期那条中端 pipeline；链接期那条 LTO pipeline 要 `-Wl,-mllvm,-print-after-all`，见 [[LTO]] |
+| `clang -O2 -flto=thin ... -o app` | 编译期那条中端 pipeline；链接期那条 LTO pipeline 要 `-Wl,-mllvm,-print-after-all`，见 [[编译器/优化/LTO]] |
 | `opt -passes='default<O2>'` | 只有中端 pipeline，最干净 |
 
 后端 codegen 的机器指令（MIR）另有开关：`llc -print-machineinstrs`。
@@ -118,15 +118,15 @@ opt -passes='default<O2>' -print-changed hello.ll -disable-output 2> changed.log
 - **`-O0` 没变化**：函数是 `optnone`；至少 `-O1`，或用 `-disable-O0-optnone` 生成 IR 再交给 `opt`。
 - **参数没生效**：LLVM 参数忘了加 `-mllvm`，或多个参数只写了一个 `-mllvm`。
 - **C++ 名字对不上**：`foo` 要写 mangled 名。
-- **LTO 看不到链接期优化**：链接命令也要带同样的 `-mllvm`（或 `-Wl,-mllvm,...`），见 [[LTO]]。
+- **LTO 看不到链接期优化**：链接命令也要带同样的 `-mllvm`（或 `-Wl,-mllvm,...`），见 [[编译器/优化/LTO]]。
 - **只想确认工具链支持哪些打印选项**：`clang -mllvm -help-hidden 2>&1 | grep print-`
 
 ## 相关笔记
 
 - [[中间表示]]
 - [[编译选项速查]]
-- [[Pipeline 与 Pass]]
-- [[LTO]]
+- [[Pass pipeline]]
+- [[编译器/优化/LTO]]
 - [[Inline Threshold]]
 - [[PGO]]
 - 外部：[LLVM DebuggingLLVM](https://llvm.org/docs/DebuggingLLVM.html)

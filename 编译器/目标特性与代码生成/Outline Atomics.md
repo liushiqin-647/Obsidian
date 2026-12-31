@@ -69,14 +69,14 @@ clang++ -mcpu=hip12 -### -c test.cpp 2>&1 | grep -E 'target-feature|target-cpu'
 
 - `-mcpu=hip12`（[[hip12]]）：提供 `+lse`，这才是原子操作直接生成 `ldaddal` 的原因；与外联开关是两件事
 - `-fno-plt`（[[PLT]]）：削减的是普通动态函数调用的 PLT 跳转；外联原子是**原子库函数本身**的调用，对象不同
-- `-flto=thin`（[[LTO]]）：LTO 可能把 libcall 内联，但运行时检测逻辑通常仍在，不能替代 `-mno-outline-atomics`
+- `-flto=thin`（[[编译器/优化/LTO]]）：LTO 可能把 libcall 内联，但运行时检测逻辑通常仍在，不能替代 `-mno-outline-atomics`
 
 ## 相关笔记
 
 - 总入口：[[编译选项速查]]
 - 提供 `+lse` 的目标：[[hip12]]
 - 同为削减热路径间接跳转、但对象不同：[[PLT]]
-- 链接期优化：[[LTO]]
+- 链接期优化：[[编译器/优化/LTO]]
 
 ## 一句话总结
 

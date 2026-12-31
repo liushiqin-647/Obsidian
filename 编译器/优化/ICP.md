@@ -82,7 +82,7 @@ clang++ -O2 -fprofile-instr-use=app.profdata \
 
 其他前提：
 
-- 目标函数必须有定义可见；跨模块目标在 LTO 下 ICP 能力更强（[[LTO]] 的摘要信息能反哺 ICP）
+- 目标函数必须有定义可见；跨模块目标在 LTO 下 ICP 能力更强（[[编译器/优化/LTO]] 的摘要信息能反哺 ICP）
 - 具体可用选项用 `-mllvm -help-hidden` 和 `-Rpass` remark 确认
 
 ## 与"静态去虚拟化"的区别
@@ -122,7 +122,7 @@ llvm-objdump -d a.out | grep -E 'blr|br |cbnz'
 
 - 总入口：[[编译选项速查]]
 - 前提（提供 profile）：[[PGO]]
-- 静态去虚拟化对照：[[WPD]]；LTO 视野：[[LTO]]
+- 静态去虚拟化对照：[[WPD]]；LTO 视野：[[编译器/优化/LTO]]
 - 后续内联：[[Inline Threshold]]
 
 ## 一句话总结
